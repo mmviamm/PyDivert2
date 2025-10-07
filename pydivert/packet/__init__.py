@@ -33,12 +33,15 @@ class Packet(object):
     Creation of packets is cheap, parsing is done on first attribute access.
     """
 
-    def __init__(self, raw, interface, direction):
+    def __init__(self, raw, interface, direction, packet, recv_len, addr):
         if isinstance(raw, bytes):
             raw = memoryview(bytearray(raw))
         self.raw = raw  # type: memoryview
         self.interface = interface
         self.direction = direction
+        self._packet = packet
+        self._recv_len = recv_len
+        self._addr = addr
 
     def __repr__(self):
         def dump(x):

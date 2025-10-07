@@ -195,22 +195,25 @@ class WinDivert(object):
         if self._handle is None:
             raise RuntimeError("WinDivert handle is not open")
 
-        packet = bytearray(bufsize)
-        packet_ = (c_char * bufsize).from_buffer(packet)
+        # packet = bytearray(bufsize)
+        # packet_ = (c_char * bufsize).from_buffer(packet)
+        packet_b = ctypes.create_string_buffer(0xFFFF)
         address = windivert_dll.WinDivertAddress()
-        recv_len = c_uint(0)
-        ret = windivert_dll.WinDivertRecv(self._handle, packet_, bufsize, byref(recv_len), byref(address))
+        recv_len = c_uint()
+        ret = windivert_dll.WinDivertRecv(self._handle, packet_b, bufsize, byref(recv_len), byref(address))
 
         if self._layer == Layer.SOCKET:
             return address
 
         return Packet(
-            memoryview(packet)[:recv_len.value],
+            # memoryview(packet)[:recv_len.value],
+            packet_b.raw[:recv_len.value],
             (address.Data.Network.IfIdx, address.Data.Network.SubIfIdx),
-            Direction(not address.Outbound)
+            Direction(not address.Outbound),
+            packet_b, recv_len, address
         )
 
-    def send(self, packet, recalculate_checksum=True):
+    def send(self, packet, recalculate_checksum=False):
         """
         Injects a packet into the network stack.
         Recalculates the checksum before sending unless recalculate_checksum=False is passed.
@@ -235,15 +238,14 @@ class WinDivert(object):
         if recalculate_checksum:
             packet.recalculate_checksums()
 
-        send_len = c_uint(0)
-        if PY2:
-            # .from_buffer(memoryview) does not work on PY2
-            buff = bytearray(packet.raw)
-        else:
-            buff = packet.raw
-        buff = (c_char * len(packet.raw)).from_buffer(buff)
-        windivert_dll.WinDivertSend(self._handle, buff, len(packet.raw), byref(packet.wd_addr),
-                                    byref(send_len))
+        send_len = c_uint()
+        # if PY2:
+        #     # .from_buffer(memoryview) does not work on PY2
+        #     buff = bytearray(packet.raw)
+        # else:
+        #     buff = packet.raw
+        # buff = (c_char * len(packet.raw)).from_buffer(buff)
+        windivert_dll.WinDivertSend(self._handle, packet._packet, packet._recv_len.value, byref(send_len), ctypes.byref(packet._addr))
         return send_len
 
     def get_param(self, name):
